@@ -111,6 +111,93 @@ async def test_invalid_input_rejected(hass: HomeAssistant, setup_integration) ->
         )
 
 
+async def test_length_limits(hass: HomeAssistant, setup_integration) -> None:
+    import voluptuous as vol
+
+    for bad in (
+        {"issue_id": "a" * 65, "title": "t", "description": "d"},
+        {"issue_id": "ok", "title": "t" * 256, "description": "d"},
+        {"issue_id": "ok", "title": "t", "description": "d" * 4097},
+        {"issue_id": "ok", "title": "", "description": "d"},
+    ):
+        with pytest.raises(vol.Invalid):
+            await hass.services.async_call(DOMAIN, "create_issue", bad, blocking=True)
+
+
+async def test_learn_more_url_must_be_http(hass: HomeAssistant, setup_integration) -> None:
+    import voluptuous as vol
+
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(
+            DOMAIN,
+            "create_issue",
+            {
+                "issue_id": "ok",
+                "title": "t",
+                "description": "d",
+                "learn_more_url": "javascript:alert(1)",
+            },
+            blocking=True,
+        )
+    await hass.services.async_call(
+        DOMAIN,
+        "create_issue",
+        {
+            "issue_id": "ok",
+            "title": "t",
+            "description": "d",
+            "learn_more_url": "https://example.com/filter",
+        },
+        blocking=True,
+    )
+    assert (
+        ir.async_get(hass).async_get_issue(DOMAIN, "ok").learn_more_url
+        == "https://example.com/filter"
+    )
+
+
+@pytest.mark.parametrize("service", ["create_issue", "delete_issue"])
+async def test_non_admin_user_rejected(
+    hass: HomeAssistant, hass_read_only_user, setup_integration, service
+) -> None:
+    from homeassistant.core import Context
+    from homeassistant.exceptions import Unauthorized
+
+    data = {"issue_id": "ok"}
+    if service == "create_issue":
+        data |= {"title": "t", "description": "d"}
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(
+            DOMAIN,
+            service,
+            data,
+            blocking=True,
+            context=Context(user_id=hass_read_only_user.id),
+        )
+
+
+async def test_admin_user_allowed(
+    hass: HomeAssistant, hass_admin_user, setup_integration
+) -> None:
+    from homeassistant.core import Context
+
+    await hass.services.async_call(
+        DOMAIN,
+        "create_issue",
+        {"issue_id": "ok", "title": "t", "description": "d"},
+        blocking=True,
+        context=Context(user_id=hass_admin_user.id),
+    )
+    assert ir.async_get(hass).async_get_issue(DOMAIN, "ok") is not None
+
+
+async def test_unload_entry(hass: HomeAssistant, setup_integration) -> None:
+    from homeassistant.config_entries import ConfigEntryState
+
+    assert await hass.config_entries.async_unload(setup_integration.entry_id)
+    assert setup_integration.state is ConfigEntryState.NOT_LOADED
+
+
 async def test_fix_flow_fires_event_and_removes_issue(
     hass: HomeAssistant, hass_client, setup_integration
 ) -> None:

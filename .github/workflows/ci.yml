@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Weekly: test against the newest Home Assistant release to catch breaking
+    # changes before you upgrade your instance.
+    - cron: "0 14 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hassfest:
+    name: hassfest (HA manifest/translations/services validation)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: home-assistant/actions/hassfest@86d4564712fa02543c808e3a693dd04f9d3f8361 # master
+
+  tests:
+    name: tests (${{ matrix.ha }} HA)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # pinned: the version in requirements_test.txt (bumped by Dependabot)
+        # latest: newest test harness on PyPI = newest HA release
+        ha: [pinned, latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.14"
+      - name: Install dependencies
+        run: |
+          uv venv
+          if [ "${{ matrix.ha }}" = "latest" ]; then
+            uv pip install --upgrade pytest-homeassistant-custom-component pytest-cov
+          else
+            uv pip install -r requirements_test.txt
+          fi
+          uv run python -c "from homeassistant.const import __version__; print('Home Assistant', __version__)"
+      - name: Run tests
+        run: uv run pytest --cov=custom_components.custom_repairs --cov-report=term-missing --cov-fail-under=95

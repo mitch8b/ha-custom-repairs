@@ -1,0 +1,4 @@
+# Pins the Home Assistant version the tests run against.
+# Dependabot bumps this; CI then tests the integration against the new HA release.
+pytest-homeassistant-custom-component==0.13.375
+pytest-cov==7.1.0

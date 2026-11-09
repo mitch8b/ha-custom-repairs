@@ -1,0 +1,13 @@
+version: 2
+updates:
+  # Home Assistant test harness (pins the HA version tests run against)
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+
+  # Pinned GitHub Actions SHAs
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

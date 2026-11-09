@@ -1,12 +1,14 @@
 {
   "domain": "custom_repairs",
   "name": "Custom Repairs",
-  "codeowners": [],
+  "codeowners": ["@mitch8b"],
   "config_flow": true,
   "dependencies": ["repairs"],
+  "documentation": "https://github.com/mitch8b/HA-Filter-Integration",
   "integration_type": "service",
   "iot_class": "calculated",
+  "issue_tracker": "https://github.com/mitch8b/HA-Filter-Integration/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "1.0.0"
+  "version": "1.1.0"
 }

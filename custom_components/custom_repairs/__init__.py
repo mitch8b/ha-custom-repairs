@@ -8,6 +8,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers.typing import ConfigType
 
 from .const import (
@@ -28,11 +29,22 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 SEVERITIES = [s.value for s in ir.IssueSeverity]
 
+# Issues are persistent (stored in .storage), so cap their size.
+MAX_ISSUE_ID_LENGTH = 64
+MAX_TITLE_LENGTH = 255
+MAX_DESCRIPTION_LENGTH = 4096
+
+ISSUE_ID = vol.All(cv.slug, vol.Length(min=1, max=MAX_ISSUE_ID_LENGTH))
+
 CREATE_ISSUE_SCHEMA = vol.Schema(
     {
-        vol.Required(ATTR_ISSUE_ID): cv.slug,
-        vol.Required(ATTR_TITLE): cv.string,
-        vol.Required(ATTR_DESCRIPTION): cv.string,
+        vol.Required(ATTR_ISSUE_ID): ISSUE_ID,
+        vol.Required(ATTR_TITLE): vol.All(
+            cv.string, vol.Length(min=1, max=MAX_TITLE_LENGTH)
+        ),
+        vol.Required(ATTR_DESCRIPTION): vol.All(
+            cv.string, vol.Length(min=1, max=MAX_DESCRIPTION_LENGTH)
+        ),
         vol.Optional(ATTR_SEVERITY, default=ir.IssueSeverity.WARNING.value): vol.In(
             SEVERITIES
         ),
@@ -41,7 +53,7 @@ CREATE_ISSUE_SCHEMA = vol.Schema(
     }
 )
 
-DELETE_ISSUE_SCHEMA = vol.Schema({vol.Required(ATTR_ISSUE_ID): cv.slug})
+DELETE_ISSUE_SCHEMA = vol.Schema({vol.Required(ATTR_ISSUE_ID): ISSUE_ID})
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -74,11 +86,14 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         """Delete a Repairs issue created by this integration. Unknown IDs are ignored."""
         ir.async_delete_issue(hass, DOMAIN, call.data[ATTR_ISSUE_ID])
 
-    hass.services.async_register(
-        DOMAIN, SERVICE_CREATE_ISSUE, create_issue, schema=CREATE_ISSUE_SCHEMA
+    # Admin-only: Repairs is an admin surface, and an issue can carry a link
+    # (learn_more_url). Non-admin users must not be able to plant or clear
+    # issues. Automations and scripts run without a user and are allowed.
+    async_register_admin_service(
+        hass, DOMAIN, SERVICE_CREATE_ISSUE, create_issue, schema=CREATE_ISSUE_SCHEMA
     )
-    hass.services.async_register(
-        DOMAIN, SERVICE_DELETE_ISSUE, delete_issue, schema=DELETE_ISSUE_SCHEMA
+    async_register_admin_service(
+        hass, DOMAIN, SERVICE_DELETE_ISSUE, delete_issue, schema=DELETE_ISSUE_SCHEMA
     )
     return True
 

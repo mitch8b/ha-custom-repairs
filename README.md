@@ -2,9 +2,11 @@
 
 A small Home Assistant custom integration that lets automations and scripts create and delete issues in **Settings → Repairs**.
 
-Built for the furnace filter reminder, but it works for any reminder.
+Built for a furnace filter reminder, but it works for any reminder.
 
 ## Actions
+
+Both actions are **admin-only**: a non-admin user calling them gets `Unauthorized`. Automations and scripts run without a user, so they can always call them.
 
 ### `custom_repairs.create_issue`
 
@@ -12,18 +14,18 @@ Creates an issue, or updates it if the `issue_id` already exists.
 
 | Field | Required | Notes |
 |---|---|---|
-| `issue_id` | yes | lowercase + underscores, e.g. `furnace_filter_overdue` |
-| `title` | yes | shown in the Repairs list |
-| `description` | yes | shown when the issue is opened; Markdown works |
+| `issue_id` | yes | lowercase + underscores, max 64 chars, e.g. `furnace_filter_overdue` |
+| `title` | yes | shown in the Repairs list, max 255 chars |
+| `description` | yes | shown when the issue is opened; Markdown works; max 4096 chars |
 | `severity` | no | `warning` (default), `error`, `critical` |
 | `fixable` | no | `true` adds a **Submit** button in Repairs (see below) |
-| `learn_more_url` | no | link shown with the issue |
+| `learn_more_url` | no | `http`/`https` link shown with the issue |
 
 Issues are persistent: they survive restarts until deleted or fixed.
 
 ### `custom_repairs.delete_issue`
 
-Removes an issue by `issue_id`. Does nothing if it doesn't exist.
+Removes an issue by `issue_id`. Does nothing if it doesn't exist. It can only remove issues this integration created.
 
 ### Fixable issues
 
@@ -37,15 +39,47 @@ data:
 
 Trigger an automation on that event to act on it (e.g. reset the filter date).
 
+## Example
+
+```yaml
+actions:
+  - action: custom_repairs.create_issue
+    data:
+      issue_id: furnace_filter_overdue
+      title: Furnace filter overdue
+      description: The furnace filter is 2 days overdue.
+      fixable: true
+```
+
+## Known limitations
+
+- If you **Ignore** an issue in Repairs, it stays ignored when your automation re-creates the same `issue_id`. Home Assistant only shows it again after it has been deleted and created again.
+- The description is rendered as Markdown. Home Assistant's frontend sanitizes HTML, but be aware of this if you template untrusted text (for example, a state from a cloud integration) into it.
+
 ## Install
 
 1. Copy `custom_components/custom_repairs/` into your HA config folder, so you end up with `/config/custom_components/custom_repairs/manifest.json`. Use the File editor app, Samba share, or the SSH app.
 2. Restart Home Assistant.
 3. **Settings → Devices & services → Add integration → Custom Repairs**, then **Submit**.
 
-## Tests
+## Remove
+
+1. Delete any automations or scripts that call `custom_repairs.*`.
+2. **Settings → Devices & services → Custom Repairs → ⋮ → Delete**. Issues it created are left in Repairs; delete them first with `custom_repairs.delete_issue` if you want them gone.
+3. Delete `/config/custom_components/custom_repairs/` and restart Home Assistant.
+
+## Development
 
 ```bash
-pip install pytest-homeassistant-custom-component
-pytest
+uv venv --python 3.14
+uv pip install -r requirements_test.txt
+uv run pytest --cov=custom_components.custom_repairs
 ```
+
+CI (`.github/workflows/ci.yml`) runs on every push and PR, and weekly:
+
+- **hassfest**: Home Assistant's official validator for manifest, services, translations and icons.
+- **tests (pinned HA)**: against the HA version pinned in `requirements_test.txt`.
+- **tests (latest HA)**: against the newest HA release, to catch breaking changes before you upgrade.
+
+Dependabot opens weekly PRs to bump the pinned HA test version and the pinned GitHub Actions.

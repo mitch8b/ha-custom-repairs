@@ -1,0 +1,10 @@
+{
+  "services": {
+    "create_issue": {
+      "service": "mdi:alert-plus"
+    },
+    "delete_issue": {
+      "service": "mdi:alert-remove"
+    }
+  }
+}
