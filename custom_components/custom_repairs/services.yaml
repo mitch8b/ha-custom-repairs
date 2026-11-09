@@ -1,0 +1,43 @@
+create_issue:
+  fields:
+    issue_id:
+      required: true
+      example: furnace_filter_overdue
+      selector:
+        text:
+    title:
+      required: true
+      example: Furnace filter overdue
+      selector:
+        text:
+    description:
+      required: true
+      example: The furnace filter is 2 days overdue.
+      selector:
+        text:
+          multiline: true
+    severity:
+      default: warning
+      selector:
+        select:
+          options:
+            - warning
+            - error
+            - critical
+          translation_key: severity
+    fixable:
+      default: false
+      selector:
+        boolean:
+    learn_more_url:
+      selector:
+        text:
+          type: url
+
+delete_issue:
+  fields:
+    issue_id:
+      required: true
+      example: furnace_filter_overdue
+      selector:
+        text:

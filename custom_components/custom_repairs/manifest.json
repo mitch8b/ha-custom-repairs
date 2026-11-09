@@ -1,0 +1,12 @@
+{
+  "domain": "custom_repairs",
+  "name": "Custom Repairs",
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": ["repairs"],
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "1.0.0"
+}
