@@ -27,6 +27,17 @@ jobs:
           persist-credentials: false
       - uses: home-assistant/actions/hassfest@86d4564712fa02543c808e3a693dd04f9d3f8361 # master
 
+  hacs:
+    name: HACS validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: hacs/action@d556e736723344f83838d08488c983a15381059a # 22.5.0
+        with:
+          category: integration
+          # brands: only needed for the HACS default list (requires a PR to
+          # home-assistant/brands); not needed for custom repositories.
+          ignore: brands
+
   tests:
     name: tests (${{ matrix.ha }} HA)
     runs-on: ubuntu-latest

@@ -58,6 +58,16 @@ actions:
 
 ## Install
 
+### HACS (once the repo is public)
+
+1. **HACS → ⋮ → Custom repositories**, add `https://github.com/mitch8b/HA-Filter-Integration` with type **Integration**.
+2. Find **Custom Repairs** in HACS, **Download**, then restart Home Assistant.
+3. **Settings → Devices & services → Add integration → Custom Repairs**, then **Submit**.
+
+HACS then offers updates in **Settings → Updates** whenever a new release is published.
+
+### Manual
+
 1. Copy `custom_components/custom_repairs/` into your HA config folder, so you end up with `/config/custom_components/custom_repairs/manifest.json`. Use the File editor app, Samba share, or the SSH app.
 2. Restart Home Assistant.
 3. **Settings → Devices & services → Add integration → Custom Repairs**, then **Submit**.
@@ -81,5 +91,19 @@ CI (`.github/workflows/ci.yml`) runs on every push and PR, and weekly:
 - **hassfest**: Home Assistant's official validator for manifest, services, translations and icons.
 - **tests (pinned HA)**: against the HA version pinned in `requirements_test.txt`.
 - **tests (latest HA)**: against the newest HA release, to catch breaking changes before you upgrade.
+- **HACS validation**: checks the repo meets HACS requirements (`hacs.json`, manifest, README, topics).
 
 Dependabot opens weekly PRs to bump the pinned HA test version and the pinned GitHub Actions.
+
+### Releasing
+
+HACS uses GitHub releases as versions.
+
+1. Bump `version` in `custom_components/custom_repairs/manifest.json` and commit.
+2. `git tag v<version> && git push origin v<version>` (e.g. `v1.2.0`).
+3. `.github/workflows/release.yml` checks the tag matches the manifest version and publishes a release with generated notes.
+
+### Before making the repo public
+
+1. Confirm the pre-rewrite commits are gone: `https://github.com/mitch8b/HA-Filter-Integration/commit/7d11ff5` and `.../commit/decd1d3` should 404. If not, ask GitHub Support to purge cached views.
+2. Make the repo public, then add it in HACS as a custom repository (see Install).
