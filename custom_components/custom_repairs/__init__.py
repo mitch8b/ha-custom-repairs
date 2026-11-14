@@ -8,10 +8,14 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import issue_registry as ir
-from homeassistant.helpers.service import async_register_admin_service
+from homeassistant.helpers.service import (
+    async_register_admin_service,
+    async_register_platform_entity_service,
+)
 from homeassistant.helpers.typing import ConfigType
 
 from .const import (
+    ATTR_DATE,
     ATTR_DESCRIPTION,
     ATTR_FIXABLE,
     ATTR_ISSUE_ID,
@@ -19,11 +23,14 @@ from .const import (
     ATTR_SEVERITY,
     ATTR_TITLE,
     DOMAIN,
+    PLATFORMS,
     SERVICE_CREATE_ISSUE,
     SERVICE_DELETE_ISSUE,
+    SERVICE_MARK_DONE,
     TRANSLATION_KEY_FIXABLE_ISSUE,
     TRANSLATION_KEY_ISSUE,
 )
+from .reminder import ReminderManager
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -95,14 +102,40 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async_register_admin_service(
         hass, DOMAIN, SERVICE_DELETE_ISSUE, delete_issue, schema=DELETE_ISSUE_SCHEMA
     )
+
+    # Same as pressing a reminder's Mark done button (optionally for another
+    # date), so it has the same permissions as the button: not admin-only.
+    async_register_platform_entity_service(
+        hass,
+        DOMAIN,
+        SERVICE_MARK_DONE,
+        entity_domain="button",
+        schema={vol.Optional(ATTR_DATE): cv.date},
+        func="async_mark_done",
+    )
     return True
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up from a config entry. The services live in async_setup."""
+async def async_setup_entry(
+    hass: HomeAssistant, entry: ConfigEntry[ReminderManager]
+) -> bool:
+    """Set up reminders. The issue actions live in async_setup."""
+    manager = ReminderManager(hass, entry)
+    await manager.async_setup()
+    entry.runtime_data = manager
+    entry.async_on_unload(manager.async_unload)
+    # Adding, changing or removing a reminder updates the entry: reload it.
+    entry.async_on_unload(entry.add_update_listener(_async_reload))
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def _async_reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    hass.config_entries.async_schedule_reload(entry.entry_id)
+
+
+async def async_unload_entry(
+    hass: HomeAssistant, entry: ConfigEntry[ReminderManager]
+) -> bool:
     """Unload a config entry."""
-    return True
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

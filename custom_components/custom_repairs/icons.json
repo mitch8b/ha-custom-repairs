@@ -5,6 +5,55 @@
     },
     "delete_issue": {
       "service": "mdi:alert-remove"
+    },
+    "mark_done": {
+      "service": "mdi:check-circle-outline"
+    }
+  },
+  "entity": {
+    "button": {
+      "mark_done": {
+        "default": "mdi:check-circle-outline"
+      },
+      "linked_mark_done": {
+        "default": "mdi:check-circle-outline"
+      }
+    },
+    "date": {
+      "last_done": {
+        "default": "mdi:calendar-check"
+      },
+      "linked_last_done": {
+        "default": "mdi:calendar-check"
+      }
+    },
+    "sensor": {
+      "age": {
+        "default": "mdi:timer-sand"
+      },
+      "next_due": {
+        "default": "mdi:calendar-clock"
+      },
+      "status": {
+        "default": "mdi:check-circle",
+        "state": {
+          "due_soon": "mdi:alert-circle-outline",
+          "overdue": "mdi:alert-circle"
+        }
+      },
+      "linked_age": {
+        "default": "mdi:timer-sand"
+      },
+      "linked_next_due": {
+        "default": "mdi:calendar-clock"
+      },
+      "linked_status": {
+        "default": "mdi:check-circle",
+        "state": {
+          "due_soon": "mdi:alert-circle-outline",
+          "overdue": "mdi:alert-circle"
+        }
+      }
     }
   }
 }

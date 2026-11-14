@@ -41,3 +41,13 @@ delete_issue:
       example: furnace_filter_overdue
       selector:
         text:
+
+mark_done:
+  target:
+    entity:
+      integration: custom_repairs
+      domain: button
+  fields:
+    date:
+      selector:
+        date:

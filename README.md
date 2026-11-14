@@ -1,6 +1,6 @@
 # Custom Repairs
 
-A small Home Assistant custom integration that lets automations and scripts create and delete issues in **Settings → Repairs**.
+A small Home Assistant custom integration for **Settings → Repairs**: actions to create and delete issues from automations, and built-in maintenance reminders that raise a Repairs item when they are due.
 
 Built for a furnace filter reminder, but it works for any reminder.
 
@@ -50,6 +50,27 @@ actions:
       description: The furnace filter is 2 days overdue.
       fixable: true
 ```
+
+## Reminders (built in)
+
+Recurring maintenance reminders without helpers or automations. Go to **Settings → Devices & services → Custom Repairs → Add reminder**.
+
+| Setting | |
+|---|---|
+| Name, Every, Heads-up before due | e.g. "Furnace filter", 90 days, 7 days |
+| Last done | Starting date. Later changes go through the reminder's **Last done** entity. |
+| Device | Optional. Shows the reminder's entities on an existing device (e.g. the thermostat). Otherwise the reminder gets its own device. |
+| Notifications | Optional notify action (e.g. `notify.mobile_app_phone`), time of day, and how often to repeat once due. Home Assistant app notifications include a **Mark done** button. |
+| Mark done from a sensor | Optional, e.g. motion or contact on the filter cover. **Ask me first** (notification, or a Repairs item if notifications are off) or **Mark done automatically**. By default it's ignored until the heads-up period, and for 12 hours after marking done. Changes coming from `unavailable` are ignored. |
+
+Each reminder has these entities:
+
+- **Status** (`ok` / `due_soon` / `overdue`): use it to trigger your own automations if you'd rather not use the built-in notifications.
+- **Age** (days), **Next due** (date), **Last done** (editable date) and a **Mark done** button.
+
+While overdue, a fixable item in **Settings → Repairs** shows how many days overdue it is (updated daily). **Submit** marks it done. Marking it done also clears the phone notification and logs a logbook entry that says how it was marked done. It fires a `custom_repairs_reminder_done` event with `name`, `last_done` and `source`.
+
+`custom_repairs.mark_done` (target: a reminder's Mark done button, optional `date`) does the same from scripts or voice.
 
 ## Blueprint: maintenance reminder
 

@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Custom Repairs",
-        "description": "Adds actions that let automations and scripts create and delete issues in Settings → Repairs."
+        "description": "Adds actions that create and delete issues in Settings → Repairs, and lets you add maintenance reminders (Add reminder on this integration's page)."
       }
     },
     "abort": {
@@ -22,6 +22,28 @@
           "confirm": {
             "title": "{title}",
             "description": "{description}\n\nSubmit to mark this as fixed."
+          }
+        }
+      }
+    },
+    "reminder_due": {
+      "title": "{name} overdue",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{name} overdue",
+            "description": "{status} (last done {last_done}, every {interval} days).\n\nOnce it's done, click **Submit** to mark it done today."
+          }
+        }
+      }
+    },
+    "reminder_confirm": {
+      "title": "{name}: done?",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "{name}: done?",
+            "description": "{sensor} was triggered. If the task was done, click **Submit** to mark it done today. Otherwise ignore this item."
           }
         }
       }
@@ -67,6 +89,16 @@
           "description": "ID of the issue to remove."
         }
       }
+    },
+    "mark_done": {
+      "name": "Mark done",
+      "description": "Marks a Custom Repairs reminder done, like pressing its Mark done button.",
+      "fields": {
+        "date": {
+          "name": "Date",
+          "description": "Date it was done. Defaults to today."
+        }
+      }
     }
   },
   "selector": {
@@ -75,6 +107,186 @@
         "warning": "Warning",
         "error": "Error",
         "critical": "Critical"
+      }
+    },
+    "notify": {
+      "options": {
+        "none": "Off"
+      }
+    },
+    "done_mode": {
+      "options": {
+        "ask": "Ask me first",
+        "auto": "Mark done automatically"
+      }
+    }
+  },
+  "config_subentries": {
+    "reminder": {
+      "initiate_flow": {
+        "user": "Add reminder"
+      },
+      "entry_type": "Reminder",
+      "step": {
+        "user": {
+          "title": "Add reminder",
+          "data": {
+            "name": "Name",
+            "interval_days": "Every",
+            "warn_days_before": "Heads-up before due",
+            "initial_last_done": "Last done",
+            "device_id": "Device",
+            "severity": "Repairs severity"
+          },
+          "data_description": {
+            "name": "What needs doing, e.g. \"Furnace filter\".",
+            "interval_days": "How often it needs doing.",
+            "warn_days_before": "Status changes to \"due soon\" (and a heads-up is sent) this many days before it's due. 0 turns it off.",
+            "initial_last_done": "When it was last done. You can change it later on the reminder's Last done entity.",
+            "device_id": "Optional. Show the reminder's entities on this device (e.g. your thermostat). Leave empty to give the reminder its own device.",
+            "severity": "How the overdue item is shown in Settings → Repairs."
+          },
+          "sections": {
+            "notifications": {
+              "name": "Notifications",
+              "description": "Optional. Use these, or leave notifications off and trigger your own automation on the reminder's Status sensor.",
+              "data": {
+                "notify": "Notify",
+                "notify_time": "Time of day",
+                "notify_repeat_days": "Repeat after due every"
+              },
+              "data_description": {
+                "notify": "Notify action to send reminders with. Home Assistant app notifiers get a Mark done button.",
+                "notify_time": "When heads-up and overdue notifications are sent.",
+                "notify_repeat_days": "Once due, notify again every this many days until done."
+              }
+            },
+            "auto_done": {
+              "name": "Mark done from a sensor",
+              "description": "Optional. A sensor that means the task was probably done, e.g. motion or a contact sensor on the filter cover.",
+              "data": {
+                "done_entity": "Sensor",
+                "done_state": "State that counts as done",
+                "done_for": "Must hold for",
+                "done_mode": "When it triggers",
+                "done_only_when_due": "Only when due soon or overdue",
+                "done_cooldown_hours": "Ignore after marking done for"
+              },
+              "data_description": {
+                "done_entity": "Event entities count any event.",
+                "done_state": "For motion and contact sensors this is \"on\".",
+                "done_for": "Ignore blips shorter than this.",
+                "done_mode": "Ask sends a notification (or a Repairs item if notifications are off) before marking it done.",
+                "done_only_when_due": "Ignore the sensor until the heads-up period starts, so routine activity nearby doesn't reset the reminder.",
+                "done_cooldown_hours": "Ignore the sensor for this long after the reminder was marked done."
+              }
+            }
+          }
+        },
+        "reconfigure": {
+          "title": "Reconfigure reminder",
+          "data": {
+            "name": "Name",
+            "interval_days": "Every",
+            "warn_days_before": "Heads-up before due",
+            "device_id": "Device",
+            "severity": "Repairs severity"
+          },
+          "data_description": {
+            "name": "What needs doing, e.g. \"Furnace filter\".",
+            "interval_days": "How often it needs doing.",
+            "warn_days_before": "Status changes to \"due soon\" (and a heads-up is sent) this many days before it's due. 0 turns it off.",
+            "device_id": "Optional. Show the reminder's entities on this device (e.g. your thermostat). Leave empty to give the reminder its own device.",
+            "severity": "How the overdue item is shown in Settings → Repairs."
+          },
+          "sections": {
+            "notifications": {
+              "name": "Notifications",
+              "description": "Optional. Use these, or leave notifications off and trigger your own automation on the reminder's Status sensor.",
+              "data": {
+                "notify": "Notify",
+                "notify_time": "Time of day",
+                "notify_repeat_days": "Repeat after due every"
+              },
+              "data_description": {
+                "notify": "Notify action to send reminders with. Home Assistant app notifiers get a Mark done button.",
+                "notify_time": "When heads-up and overdue notifications are sent.",
+                "notify_repeat_days": "Once due, notify again every this many days until done."
+              }
+            },
+            "auto_done": {
+              "name": "Mark done from a sensor",
+              "description": "Optional. A sensor that means the task was probably done, e.g. motion or a contact sensor on the filter cover.",
+              "data": {
+                "done_entity": "Sensor",
+                "done_state": "State that counts as done",
+                "done_for": "Must hold for",
+                "done_mode": "When it triggers",
+                "done_only_when_due": "Only when due soon or overdue",
+                "done_cooldown_hours": "Ignore after marking done for"
+              },
+              "data_description": {
+                "done_entity": "Event entities count any event.",
+                "done_state": "For motion and contact sensors this is \"on\".",
+                "done_for": "Ignore blips shorter than this.",
+                "done_mode": "Ask sends a notification (or a Repairs item if notifications are off) before marking it done.",
+                "done_only_when_due": "Ignore the sensor until the heads-up period starts, so routine activity nearby doesn't reset the reminder.",
+                "done_cooldown_hours": "Ignore the sensor for this long after the reminder was marked done."
+              }
+            }
+          }
+        }
+      },
+      "abort": {
+        "reconfigure_successful": "Reminder updated."
+      }
+    }
+  },
+  "entity": {
+    "button": {
+      "mark_done": {
+        "name": "Mark done"
+      },
+      "linked_mark_done": {
+        "name": "{name} mark done"
+      }
+    },
+    "date": {
+      "last_done": {
+        "name": "Last done"
+      },
+      "linked_last_done": {
+        "name": "{name} last done"
+      }
+    },
+    "sensor": {
+      "age": {
+        "name": "Age"
+      },
+      "linked_age": {
+        "name": "{name} age"
+      },
+      "next_due": {
+        "name": "Next due"
+      },
+      "linked_next_due": {
+        "name": "{name} next due"
+      },
+      "status": {
+        "name": "Status",
+        "state": {
+          "ok": "OK",
+          "due_soon": "Due soon",
+          "overdue": "Overdue"
+        }
+      },
+      "linked_status": {
+        "name": "{name} status",
+        "state": {
+          "ok": "OK",
+          "due_soon": "Due soon",
+          "overdue": "Overdue"
+        }
       }
     }
   }
