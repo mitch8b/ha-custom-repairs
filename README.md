@@ -91,7 +91,7 @@ CI (`.github/workflows/ci.yml`) runs on every push and PR, and weekly:
 - **hassfest**: Home Assistant's official validator for manifest, services, translations and icons.
 - **tests (pinned HA)**: against the HA version pinned in `requirements_test.txt`.
 - **tests (latest HA)**: against the newest HA release, to catch breaking changes before you upgrade.
-- **HACS validation**: checks the repo meets HACS requirements (`hacs.json`, manifest, README, topics).
+- **HACS validation**: checks the repo meets HACS requirements (`hacs.json`, manifest, README, topics). Skipped while the repo is private, because the HACS validator only works on public repos.
 
 Dependabot opens weekly PRs to bump the pinned HA test version and the pinned GitHub Actions.
 
@@ -106,4 +106,5 @@ HACS uses GitHub releases as versions.
 ### Before making the repo public
 
 1. Confirm the pre-rewrite commits are gone: `https://github.com/mitch8b/HA-Filter-Integration/commit/7d11ff5` and `.../commit/decd1d3` should 404. If not, ask GitHub Support to purge cached views.
-2. Make the repo public, then add it in HACS as a custom repository (see Install).
+2. Make the repo public, then re-run CI and check the **HACS validation** job passes (it's skipped while private).
+3. Add it in HACS as a custom repository (see Install).
