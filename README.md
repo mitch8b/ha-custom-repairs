@@ -51,6 +51,18 @@ actions:
       fixable: true
 ```
 
+## Blueprint: maintenance reminder
+
+`blueprints/automation/custom_repairs/maintenance_reminder.yaml` turns a date helper into a full recurring reminder, with no YAML to write:
+
+- A heads-up notification a few days before it's due.
+- A notification on the due day and every few days after, plus a **Repairs** item that's refreshed daily.
+- **Mark done** from a button helper, the notification's action, **Submit** in Repairs, or a sensor (e.g. motion or contact on the filter cover). The sensor can mark it done automatically or ask you first, and by default it's ignored until the reminder is close to due.
+
+**Set up:** create a **Date** helper (Settings → Devices & services → Helpers → Date and/or time → Date), and optionally a **Button** helper. Then **Settings → Automations → Blueprints → Maintenance reminder → Create automation**.
+
+**Install the blueprint:** copy the file to `/config/blueprints/automation/custom_repairs/` and reload automations. Once the repo is public, use **Import blueprint** with the file's GitHub URL instead.
+
 ## Known limitations
 
 - If you **Ignore** an issue in Repairs, it stays ignored when your automation re-creates the same `issue_id`. Home Assistant only shows it again after it has been deleted and created again.

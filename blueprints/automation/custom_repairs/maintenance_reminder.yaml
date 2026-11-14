@@ -1,0 +1,304 @@
+blueprint:
+  name: Maintenance reminder (Custom Repairs)
+  description: >-
+    Remind you to do a recurring task (replace a filter, descale, test an alarm)
+    every N days. Sends a heads-up before it's due, a phone notification on the
+    due day and every few days after, and keeps an item in **Settings → Repairs**
+    until it's done.
+
+
+    Mark it done with your button, the notification's **Mark done** action,
+    **Submit** on the Repairs item, or (optionally) a sensor such as motion on
+    the filter cover. Requires the Custom Repairs integration.
+  domain: automation
+  author: mitch8b
+  source_url: https://github.com/mitch8b/HA-Filter-Integration/blob/main/blueprints/automation/custom_repairs/maintenance_reminder.yaml
+  homeassistant:
+    min_version: "2026.10.0"
+  input:
+    reminder:
+      name: Reminder
+      icon: mdi:calendar-refresh
+      input:
+        reminder_name:
+          name: Name
+          description: What needs doing, e.g. "Furnace filter". Used in notifications and Repairs.
+          selector:
+            text:
+        last_done:
+          name: Last done date
+          description: >-
+            Date helper (input_datetime with a date) that holds when this was
+            last done. It's set to today when marked done.
+          selector:
+            entity:
+              domain: input_datetime
+        interval_days:
+          name: Every (days)
+          default: 90
+          selector:
+            number:
+              min: 1
+              max: 3650
+              unit_of_measurement: days
+              mode: box
+        warn_days_before:
+          name: Heads-up (days before due)
+          description: Send a heads-up this many days before it's due. 0 turns it off.
+          default: 7
+          selector:
+            number:
+              min: 0
+              max: 365
+              unit_of_measurement: days
+              mode: box
+        check_time:
+          name: Time of day
+          default: "09:00:00"
+          selector:
+            time:
+    notify:
+      name: Notifications and Repairs
+      icon: mdi:cellphone-message
+      input:
+        notify_device:
+          name: Phone
+          description: Home Assistant app device to notify. Leave empty for no notifications.
+          default: ""
+          selector:
+            device:
+              integration: mobile_app
+        repeat_every_days:
+          name: Repeat after due (days)
+          description: Once due, notify again every this many days until done.
+          default: 2
+          selector:
+            number:
+              min: 1
+              max: 365
+              unit_of_measurement: days
+              mode: box
+        create_repair:
+          name: Show in Repairs
+          description: Keep an item in Settings → Repairs while it's overdue.
+          default: true
+          selector:
+            boolean:
+    done:
+      name: Marking it done
+      icon: mdi:check-circle-outline
+      collapsed: true
+      input:
+        done_button:
+          name: Done button
+          description: Optional button helper(s) that mark it done when pressed.
+          default: []
+          selector:
+            entity:
+              domain: input_button
+              multiple: true
+        done_entity:
+          name: Done sensor
+          description: >-
+            Optional sensor that means the task was probably done, e.g. motion
+            or a contact sensor on the filter cover.
+          default: []
+          selector:
+            entity:
+              domain:
+                - binary_sensor
+                - input_boolean
+                - switch
+                - sensor
+              multiple: true
+        done_state:
+          name: Done sensor state
+          description: State that counts as "done" (for motion/contact sensors, "on").
+          default: "on"
+          selector:
+            text:
+        done_for:
+          name: Done sensor must hold for
+          description: Ignore blips shorter than this.
+          default:
+            seconds: 0
+          selector:
+            duration:
+        done_mode:
+          name: When the done sensor triggers
+          default: ask
+          selector:
+            select:
+              options:
+                - label: Ask me first (notification, or a Repairs item if no phone)
+                  value: ask
+                - label: Mark done automatically
+                  value: auto
+        done_only_when_due:
+          name: Only when due soon or overdue
+          description: >-
+            Ignore the done sensor until the heads-up period starts. Prevents
+            routine activity near the sensor from resetting the reminder.
+          default: true
+          selector:
+            boolean:
+
+mode: queued
+max_exceeded: silent
+
+variables:
+  reminder_name: !input reminder_name
+  last_done: !input last_done
+  interval: !input interval_days
+  warn: !input warn_days_before
+  repeat: !input repeat_every_days
+  notify_device: !input notify_device
+  create_repair: !input create_repair
+  done_mode: !input done_mode
+  done_only_when_due: !input done_only_when_due
+  key: "{{ last_done.split('.')[1][:50] }}"
+  issue_id: "{{ key }}_due"
+  confirm_issue_id: "{{ key }}_confirm"
+  tag: "custom_repairs_{{ key }}"
+  done_action: "CUSTOM_REPAIRS_DONE_{{ key | upper }}"
+  notify_service: >-
+    {{ 'notify.mobile_app_' ~ (device_attr(notify_device, 'name') | slugify)
+       if notify_device else '' }}
+  days_since: >-
+    {{ (now().date() - (states(last_done) | as_datetime).date()).days
+       if has_value(last_done) else -1 }}
+  days_over: "{{ days_since - interval }}"
+  status_text: >-
+    {{ reminder_name ~ ' is due today' if days_over == 0
+       else reminder_name ~ ' is ' ~ days_over ~ ' day' ~ ('s' if days_over != 1 else '') ~ ' overdue' }}
+  sensor_allowed: >-
+    {{ days_since >= 0 and days_since != 0
+       and (not done_only_when_due or days_since >= interval - warn) }}
+  is_done: >-
+    {{ trigger.id == 'done_button'
+       or (trigger.id == 'notification_action' and trigger.event.data.action == done_action)
+       or (trigger.id == 'repair_fixed' and trigger.event.data.issue_id in [issue_id, confirm_issue_id])
+       or (trigger.id == 'done_sensor' and done_mode == 'auto' and sensor_allowed) }}
+
+triggers:
+  - trigger: time
+    at: !input check_time
+    id: daily
+  - trigger: state
+    entity_id: !input done_button
+    # Not "unknown": a never-pressed button starts as unknown, and its first
+    # press must count.
+    not_from:
+      - unavailable
+    id: done_button
+  - trigger: event
+    event_type: mobile_app_notification_action
+    id: notification_action
+  - trigger: event
+    event_type: custom_repairs_issue_fixed
+    id: repair_fixed
+  - trigger: state
+    entity_id: !input done_entity
+    to: !input done_state
+    for: !input done_for
+    not_from:
+      - unavailable
+      - unknown
+    id: done_sensor
+
+actions:
+  - choose:
+      - alias: Mark done
+        conditions: "{{ is_done }}"
+        sequence:
+          - action: input_datetime.set_datetime
+            target:
+              entity_id: "{{ last_done }}"
+            data:
+              date: "{{ now().date() }}"
+          - action: custom_repairs.delete_issue
+            data:
+              issue_id: "{{ issue_id }}"
+          - action: custom_repairs.delete_issue
+            data:
+              issue_id: "{{ confirm_issue_id }}"
+          - if: "{{ notify_service != '' }}"
+            then:
+              - action: "{{ notify_service }}"
+                data:
+                  message: clear_notification
+                  data:
+                    tag: "{{ tag }}"
+
+      - alias: Done sensor triggered, ask first
+        conditions: "{{ trigger.id == 'done_sensor' and done_mode == 'ask' and sensor_allowed }}"
+        sequence:
+          - if: "{{ notify_service != '' }}"
+            then:
+              - action: "{{ notify_service }}"
+                data:
+                  title: "{{ reminder_name }}: done?"
+                  message: >-
+                    {{ state_attr(trigger.entity_id, 'friendly_name') or trigger.entity_id }}
+                    was triggered. Was the {{ reminder_name | lower }} done?
+                  data:
+                    tag: "{{ tag }}"
+                    actions:
+                      - action: "{{ done_action }}"
+                        title: Mark done
+                      - action: "CUSTOM_REPAIRS_NOT_NOW"
+                        title: Not now
+            else:
+              - action: custom_repairs.create_issue
+                data:
+                  issue_id: "{{ confirm_issue_id }}"
+                  title: "{{ reminder_name }}: done?"
+                  description: >-
+                    {{ state_attr(trigger.entity_id, 'friendly_name') or trigger.entity_id }}
+                    was triggered. If the {{ reminder_name | lower }} was done,
+                    click **Submit** to reset the reminder.
+                  severity: warning
+                  fixable: true
+
+      - alias: Heads-up before due
+        conditions: "{{ trigger.id == 'daily' and warn > 0 and days_since == interval - warn }}"
+        sequence:
+          - if: "{{ notify_service != '' }}"
+            then:
+              - action: "{{ notify_service }}"
+                data:
+                  title: "{{ reminder_name }} due in {{ warn }} day{{ 's' if warn != 1 else '' }}"
+                  message: "Heads up: {{ reminder_name | lower }} is due on {{ (now().date() + timedelta(days=warn)).strftime('%b %-d') }}."
+                  data:
+                    tag: "{{ tag }}"
+                    actions:
+                      - action: "{{ done_action }}"
+                        title: Mark done
+
+      - alias: Due or overdue
+        conditions: "{{ trigger.id == 'daily' and days_since >= interval }}"
+        sequence:
+          # Refresh the Repairs text every day so the day count stays current.
+          - if: "{{ create_repair }}"
+            then:
+              - action: custom_repairs.create_issue
+                data:
+                  issue_id: "{{ issue_id }}"
+                  title: "{{ reminder_name }} overdue"
+                  description: >-
+                    {{ status_text }} (last done {{ states(last_done) }}, every
+                    {{ interval }} days). Once it's done, click **Submit** to
+                    reset the reminder.
+                  severity: warning
+                  fixable: true
+          - if: "{{ notify_service != '' and days_over % repeat == 0 }}"
+            then:
+              - action: "{{ notify_service }}"
+                data:
+                  title: "{{ reminder_name }}"
+                  message: "{{ status_text }} ({{ days_since }} days since last done)."
+                  data:
+                    tag: "{{ tag }}"
+                    actions:
+                      - action: "{{ done_action }}"
+                        title: Mark done
