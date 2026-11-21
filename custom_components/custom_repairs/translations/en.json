@@ -47,6 +47,10 @@
           }
         }
       }
+    },
+    "notify_missing": {
+      "title": "{name}: notifications are not being sent",
+      "description": "The reminder **{name}** is set to notify with `{action}`, but that action doesn't exist (the phone may have been removed or renamed).\n\nGo to **Settings → Devices & services → Custom Repairs**, reconfigure the reminder and pick another notify action."
     }
   },
   "services": {
@@ -239,6 +243,10 @@
       },
       "abort": {
         "reconfigure_successful": "Reminder updated."
+      },
+      "error": {
+        "name_required": "Enter a name.",
+        "warn_not_before_interval": "Must be less than the interval, otherwise the reminder is never OK."
       }
     }
   },
@@ -288,6 +296,11 @@
           "overdue": "Overdue"
         }
       }
+    }
+  },
+  "exceptions": {
+    "future_date": {
+      "message": "{name} can't be marked done on a date in the future."
     }
   }
 }

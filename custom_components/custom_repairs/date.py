@@ -5,18 +5,20 @@ from __future__ import annotations
 from datetime import date
 
 from homeassistant.components.date import DateEntity
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import SOURCE_DATE
 from .entity import ReminderEntity
-from .reminder import ReminderManager
+from .reminder import CustomRepairsConfigEntry
+
+# Entities are pushed by the manager and never poll.
+PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry[ReminderManager],
+    entry: CustomRepairsConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     manager = entry.runtime_data

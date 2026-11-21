@@ -175,6 +175,16 @@ class ReminderSubentryFlow(ConfigSubentryFlow):
         return name, data
 
     @staticmethod
+    def _validate(name: str, data: dict[str, Any]) -> dict[str, str]:
+        errors: dict[str, str] = {}
+        if not name:
+            errors[CONF_NAME] = "name_required"
+        if data[CONF_WARN_DAYS_BEFORE] >= data[CONF_INTERVAL_DAYS]:
+            # Otherwise the reminder would never be "ok".
+            errors[CONF_WARN_DAYS_BEFORE] = "warn_not_before_interval"
+        return errors
+
+    @staticmethod
     def _nest(name: str, data: dict[str, Any]) -> dict[str, Any]:
         """Turn stored data back into form values (for reconfigure)."""
         notifications = {k: data[k] for k in (CONF_NOTIFY, CONF_NOTIFY_TIME, CONF_NOTIFY_REPEAT_DAYS) if k in data}
@@ -201,28 +211,35 @@ class ReminderSubentryFlow(ConfigSubentryFlow):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
+        errors: dict[str, str] = {}
+        schema = self._schema(include_last_done=True)
         if user_input is not None:
             name, data = self._flatten(user_input)
-            return self.async_create_entry(title=name, data=data)
-        return self.async_show_form(
-            step_id="user", data_schema=self._schema(include_last_done=True)
-        )
+            if not (errors := self._validate(name, data)):
+                return self.async_create_entry(title=name, data=data)
+            schema = self.add_suggested_values_to_schema(schema, user_input)
+        return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
         subentry = self._get_reconfigure_subentry()
+        errors: dict[str, str] = {}
+        suggested = self._nest(subentry.title, dict(subentry.data))
         if user_input is not None:
             name, data = self._flatten(user_input)
-            # The last-done date lives in the reminder's Last done entity now;
-            # keep the original seed value untouched.
-            if CONF_INITIAL_LAST_DONE in subentry.data:
-                data[CONF_INITIAL_LAST_DONE] = subentry.data[CONF_INITIAL_LAST_DONE]
-            return self.async_update_and_abort(
-                self._get_entry(), subentry, title=name, data=data
-            )
+            if not (errors := self._validate(name, data)):
+                # The last-done date lives in the reminder's Last done entity
+                # now; keep the original seed value untouched.
+                if CONF_INITIAL_LAST_DONE in subentry.data:
+                    data[CONF_INITIAL_LAST_DONE] = subentry.data[CONF_INITIAL_LAST_DONE]
+                return self.async_update_and_abort(
+                    self._get_entry(), subentry, title=name, data=data
+                )
+            suggested = user_input
         schema = self.add_suggested_values_to_schema(
-            self._schema(include_last_done=False),
-            self._nest(subentry.title, dict(subentry.data)),
+            self._schema(include_last_done=False), suggested
         )
-        return self.async_show_form(step_id="reconfigure", data_schema=schema)
+        return self.async_show_form(
+            step_id="reconfigure", data_schema=schema, errors=errors
+        )
