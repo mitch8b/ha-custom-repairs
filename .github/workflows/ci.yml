@@ -65,6 +65,12 @@ jobs:
           else
             uv pip install -r requirements_test.txt
           fi
+          # The harness pins Home Assistant but not HA's own dependencies, so pip takes
+          # the newest of each, which that HA release may not work with (habluetooth 10
+          # broke every test). Reinstall within the constraints HA ships with.
+          constraints=$(uv run python -c "import importlib.util as u, pathlib; print(pathlib.Path(u.find_spec('homeassistant').origin).parent / 'package_constraints.txt')")
+          uv pip freeze | grep -E '^pytest-(homeassistant-custom-component|cov)==' > installed.txt
+          uv pip install -r installed.txt -c "$constraints"
           uv run python -c "from homeassistant.const import __version__; print('Home Assistant', __version__)"
       - name: Run tests
         run: uv run pytest --cov=custom_components.custom_repairs --cov-report=term-missing --cov-fail-under=95

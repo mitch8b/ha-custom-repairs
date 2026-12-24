@@ -116,6 +116,7 @@ HACS then offers updates in **Settings → Updates** whenever a new release is p
 ```bash
 uv venv --python 3.14
 uv pip install -r requirements_test.txt
+uv pip install -r requirements_test.txt -c .venv/lib/python3.*/site-packages/homeassistant/package_constraints.txt
 uv run pytest --cov=custom_components.custom_repairs
 ```
 
@@ -125,6 +126,9 @@ CI (`.github/workflows/ci.yml`) runs on every push and PR, and weekly:
 - **tests (pinned HA)**: against the HA version pinned in `requirements_test.txt`.
 - **tests (latest HA)**: against the newest HA release, to catch breaking changes before you upgrade.
 - **HACS validation**: checks the repo meets HACS requirements (`hacs.json`, manifest, README, topics). Skipped while the repo is private, because the HACS validator only works on public repos.
+
+The second install keeps Home Assistant's own dependencies at the versions that release ships with. Without it, pip takes the
+newest of each, and a new major version can break every test (`habluetooth` 10 did, in December 2026). CI does the same.
 
 Dependabot opens weekly PRs to bump the pinned HA test version and the pinned GitHub Actions.
 
