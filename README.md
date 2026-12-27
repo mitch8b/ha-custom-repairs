@@ -57,11 +57,11 @@ Recurring maintenance reminders without helpers or automations. Go to **Settings
 
 | Setting | |
 |---|---|
-| Name, Every, Heads-up before due | e.g. "Furnace filter", 90 days, 7 days |
+| Name, Every, Heads-up before due | e.g. "Furnace filter", 90 days, 7 days. The heads-up must be shorter than the interval. |
 | Last done | Starting date. Later changes go through the reminder's **Last done** entity. |
 | Device | Optional. Shows the reminder's entities on an existing device (e.g. the thermostat). Otherwise the reminder gets its own device. |
-| Notifications | Optional notify action (e.g. `notify.mobile_app_phone`), time of day, and how often to repeat once due. Home Assistant app notifications include a **Mark done** button. |
-| Mark done from a sensor | Optional, e.g. motion or contact on the filter cover. **Ask me first** (notification, or a Repairs item if notifications are off) or **Mark done automatically**. By default it's ignored until the heads-up period, and for 12 hours after marking done. Changes coming from `unavailable` are ignored. |
+| Notifications | Optional notify action (e.g. `notify.mobile_app_phone`), time of day, and how often to repeat once due. Home Assistant app notifications include a **Mark done** button. If the action no longer exists (phone removed or renamed), a Repairs item tells you. |
+| Mark done from a sensor | Optional, e.g. motion or contact on the filter cover. **Ask me first** (notification, or a Repairs item if notifications are off) or **Mark done automatically**. By default it's ignored until the heads-up period, and for 12 hours after marking done. Only a real change into the state counts: attribute updates, the sensor's first state after a restart, and changes coming from `unavailable` are ignored. |
 
 Each reminder has these entities:
 
@@ -70,7 +70,9 @@ Each reminder has these entities:
 
 While overdue, a fixable item in **Settings → Repairs** shows how many days overdue it is (updated daily). **Submit** marks it done. Marking it done also clears the phone notification and logs a logbook entry that says how it was marked done. It fires a `custom_repairs_reminder_done` event with `name`, `last_done` and `source`.
 
-`custom_repairs.mark_done` (target: a reminder's Mark done button, optional `date`) does the same from scripts or voice.
+`custom_repairs.mark_done` (target: a reminder's Mark done button, optional `date`) does the same from scripts or voice. The date can't be in the future.
+
+**Download diagnostics** on the integration's page lists each reminder's settings and current state (the notify action is redacted).
 
 ## Blueprint: maintenance reminder
 
@@ -108,7 +110,7 @@ HACS then offers updates in **Settings → Updates** whenever a new release is p
 ## Remove
 
 1. Delete any automations or scripts that call `custom_repairs.*`.
-2. **Settings → Devices & services → Custom Repairs → ⋮ → Delete**. Issues it created are left in Repairs; delete them first with `custom_repairs.delete_issue` if you want them gone.
+2. **Settings → Devices & services → Custom Repairs → ⋮ → Delete**. This also removes the reminders, their saved last-done dates, and every Repairs item the integration created.
 3. Delete `/config/custom_components/custom_repairs/` and restart Home Assistant.
 
 ## Development

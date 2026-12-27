@@ -203,6 +203,24 @@ async def test_notification_action_marks_done(
     assert hass.states.get(LAST_DONE).state == TODAY.isoformat()
 
 
+async def test_unrelated_events_do_not_start_a_run(hass, tmp_path, freezer, notify_calls) -> None:
+    """Other reminders' events must not fill this automation's traces."""
+    await _setup(hass, tmp_path, freezer, days_since=92)
+
+    def last_triggered():
+        return hass.states.get("automation.filter_reminder").attributes["last_triggered"]
+
+    hass.bus.async_fire("mobile_app_notification_action", {"action": "SOMETHING_ELSE"})
+    hass.bus.async_fire(EVENT_ISSUE_FIXED, {"issue_id": "unrelated"})
+    await hass.async_block_till_done()
+    assert last_triggered() is None
+
+    hass.bus.async_fire(EVENT_ISSUE_FIXED, {"issue_id": CONFIRM_ISSUE_ID})
+    await hass.async_block_till_done()
+    assert last_triggered() is not None
+    assert hass.states.get(LAST_DONE).state == TODAY.isoformat()
+
+
 async def test_repairs_submit_marks_done(hass, tmp_path, freezer, notify_calls) -> None:
     await _setup(hass, tmp_path, freezer, days_since=92)
     await _run_daily_check(hass, freezer)

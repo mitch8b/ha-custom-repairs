@@ -12,6 +12,7 @@ from homeassistant.components.repairs import DOMAIN as REPAIRS_DOMAIN
 from homeassistant.config_entries import SOURCE_RECONFIGURE, SOURCE_USER
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
@@ -31,9 +32,11 @@ from custom_components.custom_repairs.const import (
     SUBENTRY_TYPE_REMINDER,
 )
 from custom_components.custom_repairs.reminder import (
+    STORAGE_KEY,
     confirm_issue_id,
     due_issue_id,
     notification_action,
+    notify_issue_id,
 )
 
 TODAY = date(2026, 11, 14)
@@ -170,6 +173,64 @@ async def test_link_to_existing_device(hass, entry) -> None:
     assert dr.async_get(hass).async_get_device_by_identifier((DOMAIN, sid), entry.entry_id) is None
 
 
+async def test_switch_to_existing_device_removes_own_device(hass, entry) -> None:
+    sid = await _add(hass, entry)
+    dev_reg = dr.async_get(hass)
+    assert dev_reg.async_get_device_by_identifier((DOMAIN, sid), entry.entry_id)
+
+    other = MockConfigEntry(domain="test")
+    other.add_to_hass(hass)
+    thermostat = dev_reg.async_get_or_create(
+        config_entry_id=other.entry_id, identifiers={("test", "t1")}, name="Thermostat"
+    )
+    result = await entry.start_subentry_reconfigure_flow(hass, sid)
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], _form(days_ago=None, device_id=thermostat.id)
+    )
+    assert result["type"] is FlowResultType.ABORT
+    await hass.async_block_till_done()
+
+    # Same entities (and entity IDs), now on the thermostat; no leftover device.
+    assert er.async_get(hass).async_get(AGE).device_id == thermostat.id
+    assert _state(hass, AGE) == "87"
+    assert dev_reg.async_get_device_by_identifier((DOMAIN, sid), entry.entry_id) is None
+    assert dev_reg.async_get(thermostat.id) is not None
+
+
+@pytest.mark.parametrize(
+    ("changes", "errors"),
+    [
+        ({"warn_days_before": 90}, {"warn_days_before": "warn_not_before_interval"}),
+        ({"name": "  "}, {"name": "name_required"}),
+    ],
+)
+async def test_flow_rejects_invalid_input(hass, entry, changes, errors) -> None:
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, SUBENTRY_TYPE_REMINDER), context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], _form() | changes
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == errors
+    assert not entry.subentries
+
+    # Correcting the input creates the reminder.
+    result = await hass.config_entries.subentries.async_configure(result["flow_id"], _form())
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+async def test_reconfigure_rejects_invalid_input(hass, entry) -> None:
+    sid = await _add(hass, entry)
+    result = await entry.start_subentry_reconfigure_flow(hass, sid)
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], _form(days_ago=None, warn_days_before=120)
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"warn_days_before": "warn_not_before_interval"}
+    assert entry.subentries[sid].data["warn_days_before"] == 7
+
+
 async def test_defaults_last_done_to_today(hass, entry) -> None:
     await _add(hass, entry, days_ago=None)
     assert _state(hass, LAST_DONE) == TODAY.isoformat()
@@ -238,6 +299,19 @@ async def test_mark_done_action_with_date(hass, entry) -> None:
     )
     await hass.async_block_till_done()
     assert _state(hass, LAST_DONE) == "2026-11-10"
+
+
+async def test_future_date_rejected(hass, entry) -> None:
+    await _add(hass, entry, days_ago=95)
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            DOMAIN, "mark_done", {"entity_id": BUTTON, "date": "2026-11-15"}, blocking=True
+        )
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            "date", "set_value", {"entity_id": LAST_DONE, "date": "2027-01-01"}, blocking=True
+        )
+    assert _state(hass, AGE) == "95"
 
 
 async def test_repairs_submit_marks_done(hass, entry, hass_client) -> None:
@@ -341,6 +415,33 @@ async def test_non_mobile_app_notifier_gets_no_actions(hass, entry, freezer) -> 
     await _next_day(hass, freezer)
     await _at(hass, freezer, "09:00:00")
     assert "data" not in calls[-1].data
+
+
+async def test_missing_notify_action_raises_repair(hass, entry, freezer) -> None:
+    sid = await _add(hass, entry, days_ago=89, notify="notify.mobile_app_gone")
+    await _next_day(hass, freezer)  # 90: due
+    await _at(hass, freezer, "09:00:00")
+    issue = _issue(hass, notify_issue_id(sid))
+    assert issue is not None and not issue.is_fixable
+    assert issue.translation_placeholders == {
+        "name": "Furnace filter",
+        "action": "notify.mobile_app_gone",
+    }
+
+    # Marking done doesn't try to clear a notification on the missing phone.
+    await hass.services.async_call("button", "press", {"entity_id": BUTTON}, blocking=True)
+    assert _state(hass, STATUS) == "ok"
+
+    # Once the action exists again, the next notification clears the item.
+    calls = async_mock_service(hass, "notify", "mobile_app_gone")
+    await hass.services.async_call(
+        "date", "set_value", {"entity_id": LAST_DONE, "date": "2026-08-17"}, blocking=True
+    )
+    await _next_day(hass, freezer)  # 91 days since 2026-08-17: not a repeat day
+    await _next_day(hass, freezer)  # 92: repeat
+    await _at(hass, freezer, "09:00:00")
+    assert calls[-1].data["message"].startswith("Furnace filter is 2 days overdue")
+    assert _issue(hass, notify_issue_id(sid)) is None
 
 
 async def test_notification_action_marks_done(hass, entry, notify_calls) -> None:
@@ -484,6 +585,51 @@ async def test_sensor_must_hold(hass, entry, freezer) -> None:
     assert _state(hass, AGE) == "0"
 
 
+async def test_sensor_attribute_update_keeps_hold_timer(hass, entry, freezer) -> None:
+    await _add(
+        hass,
+        entry,
+        days_ago=95,
+        done={"done_entity": COVER, "done_mode": "auto", "done_for": {"seconds": 30}},
+    )
+    await _trigger(hass)
+    freezer.tick(timedelta(seconds=20))
+    hass.states.async_set(COVER, "on", {"linkquality": 80})  # still on
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(seconds=11))
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+    assert _state(hass, AGE) == "0"
+
+
+async def test_sensor_attribute_update_is_not_an_activation(hass, entry) -> None:
+    await _add(
+        hass,
+        entry,
+        days_ago=95,
+        done={"done_entity": COVER, "done_mode": "auto", "done_cooldown_hours": 0},
+    )
+    await _trigger(hass)
+    await hass.services.async_call(
+        "date", "set_value", {"entity_id": LAST_DONE, "date": "2026-08-01"}, blocking=True
+    )
+    hass.states.async_set(COVER, "on", {"linkquality": 80})  # still on
+    await hass.async_block_till_done()
+    assert _state(hass, LAST_DONE) == "2026-08-01"
+
+
+@pytest.mark.parametrize(
+    ("entity_id", "state"),
+    [("binary_sensor.cover", "on"), ("event.cover_button", "2026-11-14T07:00:00+00:00")],
+)
+async def test_sensor_first_seen_state_ignored(hass, entry, entity_id, state) -> None:
+    """A sensor that shows up already active (restart) is not an activation."""
+    await _add(hass, entry, days_ago=95, done={"done_entity": entity_id, "done_mode": "auto"})
+    hass.states.async_set(entity_id, state)
+    await hass.async_block_till_done()
+    assert _state(hass, AGE) == "95"
+
+
 async def test_event_entity_any_event_counts(hass, entry) -> None:
     await _add(hass, entry, days_ago=95, done={"done_entity": "event.cover_button", "done_mode": "auto"})
     hass.states.async_set("event.cover_button", "unknown")
@@ -511,6 +657,46 @@ async def test_orphan_issues_removed_on_setup(hass, freezer) -> None:
     assert await hass.config_entries.async_setup(entry.entry_id)
     assert _issue(hass, "reminder_gone") is None
     assert _issue(hass, "user_issue") is not None
+
+
+async def test_remove_entry_cleans_up(hass, entry, hass_storage) -> None:
+    sid = await _add(hass, entry, days_ago=95)
+    await hass.services.async_call(
+        DOMAIN,
+        "create_issue",
+        {"issue_id": "mine", "title": "t", "description": "d"},
+        blocking=True,
+    )
+    await hass.services.async_call("button", "press", {"entity_id": BUTTON}, blocking=True)
+    await hass.services.async_call(
+        "date", "set_value", {"entity_id": LAST_DONE, "date": "2026-08-01"}, blocking=True
+    )
+    assert _issue(hass, due_issue_id(sid)) is not None
+    assert STORAGE_KEY in hass_storage
+
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert not [key for key in ir.async_get(hass).issues if key[0] == DOMAIN]
+    assert STORAGE_KEY not in hass_storage
+
+
+async def test_diagnostics(hass, entry) -> None:
+    from custom_components.custom_repairs.diagnostics import (
+        async_get_config_entry_diagnostics,
+    )
+
+    sid = await _add(hass, entry, notify="notify.mobile_app_someones_phone")
+    result = await async_get_config_entry_diagnostics(hass, entry)
+    (reminder,) = result["reminders"]
+    assert reminder["subentry_id"] == sid
+    assert reminder["name"] == "Furnace filter"
+    assert reminder["last_done"] == "2026-08-19"
+    assert reminder["next_due"] == "2026-11-17"
+    assert reminder["status"] == "due_soon"
+    assert reminder["marked_at"] is None
+    assert reminder["settings"]["interval_days"] == 90
+    assert reminder["settings"]["notify"] == "**REDACTED**"
 
 
 async def test_logbook_descriptions(hass) -> None:

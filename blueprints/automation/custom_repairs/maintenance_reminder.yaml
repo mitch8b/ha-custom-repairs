@@ -146,6 +146,13 @@ blueprint:
 mode: queued
 max_exceeded: silent
 
+# Available to the triggers, so the event triggers only fire for this
+# reminder's own notification action and Repairs items. Must match `key`,
+# `done_action`, `issue_id` and `confirm_issue_id` below.
+trigger_variables:
+  tv_last_done: !input last_done
+  tv_key: "{{ tv_last_done.split('.')[1][:50] }}"
+
 variables:
   reminder_name: !input reminder_name
   last_done: !input last_done
@@ -193,9 +200,18 @@ triggers:
     id: done_button
   - trigger: event
     event_type: mobile_app_notification_action
+    event_data:
+      action: "CUSTOM_REPAIRS_DONE_{{ tv_key | upper }}"
     id: notification_action
   - trigger: event
     event_type: custom_repairs_issue_fixed
+    event_data:
+      issue_id: "{{ tv_key }}_due"
+    id: repair_fixed
+  - trigger: event
+    event_type: custom_repairs_issue_fixed
+    event_data:
+      issue_id: "{{ tv_key }}_confirm"
     id: repair_fixed
   - trigger: state
     entity_id: !input done_entity

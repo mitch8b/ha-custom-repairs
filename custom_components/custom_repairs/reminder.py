@@ -17,6 +17,7 @@ from homeassistant.core import (
     HomeAssistant,
     callback,
 )
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import (
@@ -59,6 +60,7 @@ from .const import (
     STATUS_OK,
     STATUS_OVERDUE,
     SUBENTRY_TYPE_REMINDER,
+    TRANSLATION_KEY_NOTIFY_MISSING,
     TRANSLATION_KEY_REMINDER_CONFIRM,
     TRANSLATION_KEY_REMINDER_DUE,
 )
@@ -82,6 +84,10 @@ def due_issue_id(subentry_id: str) -> str:
 
 def confirm_issue_id(subentry_id: str) -> str:
     return f"{ISSUE_PREFIX}{subentry_id.lower()}_confirm"
+
+
+def notify_issue_id(subentry_id: str) -> str:
+    return f"{ISSUE_PREFIX}{subentry_id.lower()}_notify"
 
 
 def notification_action(subentry_id: str) -> str:
@@ -243,7 +249,11 @@ class ReminderManager:
 
     @callback
     def _async_remove_orphan_issues(self) -> None:
-        """Remove Repairs items of reminders that no longer exist."""
+        """Remove Repairs items of reminders that no longer exist.
+
+        Also drops "notify action missing" items: the reminder may just have
+        been reconfigured, and the next failed send raises it again.
+        """
         registry = ir.async_get(self.hass)
         known = {due_issue_id(sid) for sid in self.reminders} | {
             confirm_issue_id(sid) for sid in self.reminders
@@ -295,7 +305,14 @@ class ReminderManager:
     ) -> None:
         """Mark a reminder done (today by default) and clear its alerts."""
         reminder = self.reminders[subentry_id]
-        reminder.last_done = day or dt_util.now().date()
+        today = dt_util.now().date()
+        if day is not None and day > today:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="future_date",
+                translation_placeholders={"name": reminder.name},
+            )
+        reminder.last_done = day or today
         reminder.marked_at = dt_util.utcnow()
         if cancel := self._pending_done.pop(subentry_id, None):
             cancel()
@@ -321,6 +338,29 @@ class ReminderManager:
     ) -> None:
         service = reminder.notify_service
         assert service is not None
+        issue_id = notify_issue_id(reminder.subentry_id)
+        if not self.hass.services.has_service("notify", service):
+            # E.g. the phone was removed or renamed. Say so in Repairs rather
+            # than failing with only a log entry.
+            _LOGGER.warning(
+                "%s: notify.%s does not exist, notification not sent",
+                reminder.name,
+                service,
+            )
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=TRANSLATION_KEY_NOTIFY_MISSING,
+                translation_placeholders={
+                    "name": reminder.name,
+                    "action": f"notify.{service}",
+                },
+            )
+            return
+        ir.async_delete_issue(self.hass, DOMAIN, issue_id)
         data: dict[str, Any] = {"title": title, "message": message}
         if service.startswith(MOBILE_APP_PREFIX):
             actions = [
@@ -333,7 +373,11 @@ class ReminderManager:
 
     async def _async_clear_notification(self, reminder: Reminder) -> None:
         service = reminder.notify_service
-        if service and service.startswith(MOBILE_APP_PREFIX):
+        if (
+            service
+            and service.startswith(MOBILE_APP_PREFIX)
+            and self.hass.services.has_service("notify", service)
+        ):
             await self.hass.services.async_call(
                 "notify",
                 service,
@@ -384,17 +428,28 @@ class ReminderManager:
         reminder = self.reminders[subentry_id]
         data = reminder.subentry.data
         new, old = event.data["new_state"], event.data["old_state"]
+        is_event_entity = event.data["entity_id"].startswith("event.")
 
+        if (
+            not is_event_entity
+            and new is not None
+            and old is not None
+            and new.state == old.state
+        ):
+            # Only an attribute changed (signal strength, last seen): not an
+            # activation, and it must not restart a running "hold for" timer.
+            return
         if cancel := self._pending_done.pop(subentry_id, None):
             cancel()
         if new is None or new.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
             return
-        is_event_entity = new.domain == "event"
-        if old is not None and (
-            old.state == STATE_UNAVAILABLE
+        if (
+            old is None
+            or old.state == STATE_UNAVAILABLE
             or (old.state == STATE_UNKNOWN and not is_event_entity)
         ):
-            # Restart, reconnect or battery swap; not a real activation.
+            # First seen after a restart, reconnect or battery swap; not a
+            # real activation.
             return
         if not is_event_entity and new.state != data.get(CONF_DONE_STATE, DEFAULT_DONE_STATE):
             return
@@ -447,6 +502,9 @@ class ReminderManager:
             translation_placeholders={"name": reminder.name, "sensor": sensor_name},
             data={"subentry_id": subentry_id},
         )
+
+
+type CustomRepairsConfigEntry = ConfigEntry[ReminderManager]
 
 
 def get_manager(hass: HomeAssistant) -> ReminderManager | None:

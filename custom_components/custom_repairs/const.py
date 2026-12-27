@@ -12,7 +12,7 @@ ATTR_SEVERITY = "severity"
 ATTR_FIXABLE = "fixable"
 ATTR_LEARN_MORE_URL = "learn_more_url"
 
-# Translation keys in strings.json. A fixable issue shows its text in the
+# Translation keys in translations/en.json. A fixable issue shows its text in the
 # fix flow's confirm step instead of on the issue itself.
 TRANSLATION_KEY_ISSUE = "issue"
 TRANSLATION_KEY_FIXABLE_ISSUE = "fixable_issue"
@@ -66,6 +66,7 @@ SOURCE_ACTION = "action"
 
 TRANSLATION_KEY_REMINDER_DUE = "reminder_due"
 TRANSLATION_KEY_REMINDER_CONFIRM = "reminder_confirm"
+TRANSLATION_KEY_NOTIFY_MISSING = "notify_missing"
 
 # Fired when a reminder is marked done (any source).
 EVENT_REMINDER_DONE = f"{DOMAIN}_reminder_done"
