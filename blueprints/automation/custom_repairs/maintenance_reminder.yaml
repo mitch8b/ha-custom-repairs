@@ -12,7 +12,7 @@ blueprint:
     the filter cover. Requires the Custom Repairs integration.
   domain: automation
   author: mitch8b
-  source_url: https://github.com/mitch8b/HA-Filter-Integration/blob/main/blueprints/automation/custom_repairs/maintenance_reminder.yaml
+  source_url: https://github.com/mitch8b/ha-custom-repairs/blob/main/blueprints/automation/custom_repairs/maintenance_reminder.yaml
   homeassistant:
     min_version: "2026.10.0"
   input:

@@ -84,7 +84,7 @@ While overdue, a fixable item in **Settings → Repairs** shows how many days ov
 
 **Set up:** create a **Date** helper (Settings → Devices & services → Helpers → Date and/or time → Date), and optionally a **Button** helper. Then **Settings → Automations → Blueprints → Maintenance reminder → Create automation**.
 
-**Install the blueprint:** copy the file to `/config/blueprints/automation/custom_repairs/` and reload automations. Once the repo is public, use **Import blueprint** with the file's GitHub URL instead.
+**Install the blueprint:** copy the file to `/config/blueprints/automation/custom_repairs/` and reload automations. Or use **Import blueprint** with the file's GitHub URL.
 
 ## Known limitations
 
@@ -93,9 +93,9 @@ While overdue, a fixable item in **Settings → Repairs** shows how many days ov
 
 ## Install
 
-### HACS (once the repo is public)
+### HACS
 
-1. **HACS → ⋮ → Custom repositories**, add `https://github.com/mitch8b/HA-Filter-Integration` with type **Integration**.
+1. **HACS → ⋮ → Custom repositories**, add `https://github.com/mitch8b/ha-custom-repairs` with type **Integration**.
 2. Find **Custom Repairs** in HACS, **Download**, then restart Home Assistant.
 3. **Settings → Devices & services → Add integration → Custom Repairs**, then **Submit**.
 
@@ -141,9 +141,3 @@ HACS uses GitHub releases as versions.
 1. Bump `version` in `custom_components/custom_repairs/manifest.json` and commit.
 2. `git tag v<version> && git push origin v<version>` (e.g. `v1.2.0`).
 3. `.github/workflows/release.yml` checks the tag matches the manifest version and publishes a release with generated notes.
-
-### Before making the repo public
-
-1. Confirm the pre-rewrite commits are gone: `https://github.com/mitch8b/HA-Filter-Integration/commit/7d11ff5` and `.../commit/decd1d3` should 404. If not, ask GitHub Support to purge cached views.
-2. Make the repo public, then re-run CI and check the **HACS validation** job passes (it's skipped while private).
-3. Add it in HACS as a custom repository (see Install).

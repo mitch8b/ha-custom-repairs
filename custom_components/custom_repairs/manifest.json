@@ -4,10 +4,10 @@
   "codeowners": ["@mitch8b"],
   "config_flow": true,
   "dependencies": ["repairs"],
-  "documentation": "https://github.com/mitch8b/HA-Filter-Integration",
+  "documentation": "https://github.com/mitch8b/ha-custom-repairs",
   "integration_type": "service",
   "iot_class": "calculated",
-  "issue_tracker": "https://github.com/mitch8b/HA-Filter-Integration/issues",
+  "issue_tracker": "https://github.com/mitch8b/ha-custom-repairs/issues",
   "requirements": [],
   "single_config_entry": true,
   "version": "1.4.0"
