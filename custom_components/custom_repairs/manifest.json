@@ -1,6 +1,7 @@
 {
   "domain": "custom_repairs",
   "name": "Custom Repairs",
+  "categories": ["helpers"],
   "codeowners": ["@mitch8b"],
   "config_flow": true,
   "dependencies": ["repairs"],
