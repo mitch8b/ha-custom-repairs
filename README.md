@@ -141,3 +141,7 @@ HACS uses GitHub releases as versions.
 1. Bump `version` in `custom_components/custom_repairs/manifest.json` and commit.
 2. `git tag v<version> && git push origin v<version>` (e.g. `v1.2.0`).
 3. `.github/workflows/release.yml` checks the tag matches the manifest version and publishes a release with generated notes.
+
+## License
+
+[MIT](LICENSE)
